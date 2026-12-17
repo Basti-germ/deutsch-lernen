@@ -122,6 +122,8 @@ h2{font:700 30px/1.1 "Barlow Semi Condensed",sans-serif;margin:0 0 4px}
 .hvbox{display:flex;gap:12px;align-items:center;text-align:left;background:var(--bg);border-radius:12px;padding:10px 12px;margin:8px 0 12px}
 .hvtext{margin-top:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;text-align:left;line-height:1.6}
 .train .tk{display:block;margin-top:6px;font-weight:600}
+.train .tm2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px}
+.train .tm b{display:block}
 .train .tm{display:block;margin-top:6px;font-size:15px}
 .tipbtn{width:100%;margin:4px 0 12px}
 .tipbox{background:#fff7d1;border:2px solid var(--yel,#ffd000);border-radius:12px;padding:10px 14px;margin:4px 0 12px;font-size:17px}
@@ -767,7 +769,7 @@ const EXN=Object.fromEntries(EX.map(e=>[e.k,e]));
 const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const today=()=>new Date().toISOString().slice(0,10);
 const S={lvl:store.get('dl-lvl','a'),rate:store.get('dl-rate',0.7),known:store.get('dl-known',{}),stats:store.get('dl-stats',{total:0,day:'',today:0}),view:'home',topic:null,tab:'list',deck:[],di:0,flipped:false,sess:null};
-if(S.stats.day!==today()){S.stats.day=today();S.stats.today=0;S.stats.sec=0}
+if(S.stats.day!==today()){S.stats.day=today();S.stats.today=0;S.stats.sec=0;S.stats.ok=0}
 if(S.lvl==='b2')TOPICS=B2;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const app=document.getElementById('app');
@@ -830,16 +832,16 @@ const lev=(a,b)=>{const m=a.length,n=b.length;if(Math.abs(m-n)>8)return 99;let p
 const kKey=r=>TOPICS[r.ti].id;
 const knownSet=ti=>new Set(S.known[TOPICS[ti].id]||[]);
 function setKnown(r,yes){const id=kKey(r),s=new Set(S.known[id]||[]);yes?s.add(DE(r)):s.delete(DE(r));S.known[id]=[...s];store.set('dl-known',S.known)}
-function countTask(){if(S.stats.day!==today()){S.stats.day=today();S.stats.today=0;S.stats.sec=0}S.stats.total++;S.stats.today++;store.set('dl-stats',S.stats)}
+function countTask(){if(S.stats.day!==today()){S.stats.day=today();S.stats.today=0;S.stats.sec=0;S.stats.ok=0}S.stats.total++;S.stats.today++;store.set('dl-stats',S.stats)}
 /* Lernzeit: zählt nur, solange eine Aufgabe offen ist (max. 3 Min. pro Aufgabe) und kurz das Lesen der Lösung (max. 30 Sek.); App im Hintergrund zählt nicht */
 const TM={start:null,acc:0,fbStart:null};
-function addSec(ms){if(!(ms>0))return;if(S.stats.day!==today()){S.stats.day=today();S.stats.today=0;S.stats.sec=0}S.stats.sec=(S.stats.sec||0)+ms/1000;const h=store.get('dl-time',{});h[today()]=Math.round(S.stats.sec);store.set('dl-time',h);store.set('dl-stats',S.stats)}
+function addSec(ms){if(!(ms>0))return;if(S.stats.day!==today()){S.stats.day=today();S.stats.today=0;S.stats.sec=0;S.stats.ok=0}S.stats.sec=(S.stats.sec||0)+ms/1000;const h=store.get('dl-time',{});h[today()]=Math.round(S.stats.sec);store.set('dl-time',h);store.set('dl-stats',S.stats)}
 function taskBegin(){TM.acc=0;TM.fbStart=null;TM.start=document.hidden?null:Date.now()}
 function taskDone(){let ms=TM.acc+(TM.start?Date.now()-TM.start:0);addSec(Math.min(ms,180000));TM.start=null;TM.acc=0;TM.fbStart=document.hidden?null:Date.now()}
 function fbDone(){if(TM.fbStart)addSec(Math.min(Date.now()-TM.fbStart,30000));TM.fbStart=null}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(TM.start){TM.acc+=Date.now()-TM.start;TM.start=null}if(TM.fbStart){addSec(Math.min(Date.now()-TM.fbStart,30000));TM.fbStart=null}}else if(S.view==='ex'&&S.sess){const t=S.sess.tasks[S.sess.n];if(t&&t.ans===null)TM.start=Date.now()}});
 const TOK=store.get('dl-tok',{n:0,p:0});const saveTok=()=>store.set('dl-tok',TOK);
-function earnTok(){TOK.p++;if(TOK.p>=5){TOK.p=0;TOK.n++;TOK.flash=1}saveTok()}
+function earnTok(){if(S.stats.day!==today()){S.stats.day=today();S.stats.today=0;S.stats.sec=0;S.stats.ok=0}S.stats.ok=(S.stats.ok||0)+1;store.set('dl-stats',S.stats);TOK.p++;if(TOK.p>=5){TOK.p=0;TOK.n++;TOK.flash=1}saveTok()}
 const tipOK=t=>!!t&&(['write','order','gap','um'].includes(t.k)||(S.lvl==='b2'&&!!t.r));
 const tipBox=t=>{if(!tipOK(t))return '';const txt=t.k==='um'?TOPICS[t.ti].um[t.ui][3]:VI(t.r)+(item(t.r)[2]?' – '+item(t.r)[2]:'');if(t.tip)return `<div class="tipbox">💡 ${esc(txt)}</div>`;if(t.ans!==null)return '';return TOK.n>0?`<button class="btn alt tipbtn" data-act="usetip">💡 Tipp ansehen (🪙 1 von ${TOK.n})</button>`:`<div class="tipno">💡 Tipp gesperrt – noch ${5-TOK.p} richtige Aufgaben bis zur nächsten Münze</div>`};
 const fmtTime=sec=>{sec=Math.round(sec||0);const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60);return h?`${h} Std. ${m} Min.`:m?`${m} Min.`:`${sec} Sek.`};
@@ -909,7 +911,7 @@ function finish(t,ok){taskDone();t.ans=ok?'ok':'bad';if(ok){earnTok();S.sess.sco
 /* Ansichten */
 function home(){
   const lv=`<div class="lvsw"><button data-lvl="a" aria-pressed="${S.lvl!=='b2'}"><b>Grundstufe</b><small>A1 – A2</small></button><button data-lvl="b2" aria-pressed="${S.lvl==='b2'}"><b>B2</b><small>Hören, Verstehen, Schreiben</small></button></div>`;
-  app.innerHTML=lv+(S.lvl==='b2'?`<p class="sub" style="margin-top:-6px">Niveau B2: lange Sätze, Hörtexte, Sätze umformen.</p>`:'')+`<div class="train"><div><b>Tägliches Training</b><span class="st">20 gemischte Aufgaben aus allen Themen · Heute: ${S.stats.today} Aufgaben · Gesamt: ${S.stats.total}</span><span class="st tk">🪙 Tipp-Münzen: ${TOK.n} · noch ${5-TOK.p} richtige Aufgaben bis zur nächsten Münze</span><span class="tm">⏱ Heute geübt: <b>${fmtTime(S.stats.day===today()?S.stats.sec:0)}</b></span></div><button class="btn" data-act="daily">Starten</button></div>
+  app.innerHTML=lv+(S.lvl==='b2'?`<p class="sub" style="margin-top:-6px">Niveau B2: lange Sätze, Hörtexte, Sätze umformen.</p>`:'')+`<div class="train"><div><b>Tägliches Training</b><span class="st">20 gemischte Aufgaben aus allen Themen · Heute: ${S.stats.today} Aufgaben · Gesamt: ${S.stats.total}</span><span class="st tk">🪙 Tipp-Münzen: ${TOK.n} · noch ${5-TOK.p} richtige Aufgaben bis zur nächsten Münze</span><span class="tm2"><span class="tm">⏱ Heute geübt<b>${fmtTime(S.stats.day===today()?S.stats.sec:0)}</b></span><span class="tm">✅ Heute gelöst<b>${S.stats.day===today()?(S.stats.ok||0):0} Aufgaben</b></span></span></div><button class="btn" data-act="daily">Starten</button></div>
   <h2>Themen</h2><p class="sub">${TOPICS.length} Themen · ${everyRef().length} Wörter und Sätze. Wähle ein Thema.</p>
   <div class="grid">${TOPICS.map((tp,ti)=>{const k=knownSet(ti).size,n=tp.items.length;
     return `<button class="tile" data-topic="${ti}"><span class="ico"><svg viewBox="0 0 24 24">${ICONS[tp.ic]}</svg></span><span style="flex:1"><b>${esc(tp.de)}</b><small>${k}/${n} gelernt</small><span class="meter"><i style="width:${Math.round(k/n*100)}%"></i></span></span></button>`}).join('')}</div>`;
