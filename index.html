@@ -121,6 +121,7 @@ h2{font:700 30px/1.1 "Barlow Semi Condensed",sans-serif;margin:0 0 4px}
 .lvsw button[aria-pressed=true] small{color:#cfdcf5}
 .hvbox{display:flex;gap:12px;align-items:center;text-align:left;background:var(--bg);border-radius:12px;padding:10px 12px;margin:8px 0 12px}
 .hvtext{margin-top:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;text-align:left;line-height:1.6}
+.train .tm{display:block;margin-top:6px;font-size:15px}
 </style>
 </head>
 <body>
@@ -762,7 +763,7 @@ const EXN=Object.fromEntries(EX.map(e=>[e.k,e]));
 const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const today=()=>new Date().toISOString().slice(0,10);
 const S={lvl:store.get('dl-lvl','a'),rate:store.get('dl-rate',0.7),known:store.get('dl-known',{}),stats:store.get('dl-stats',{total:0,day:'',today:0}),view:'home',topic:null,tab:'list',deck:[],di:0,flipped:false,sess:null};
-if(S.stats.day!==today()){S.stats.day=today();S.stats.today=0}
+if(S.stats.day!==today()){S.stats.day=today();S.stats.today=0;S.stats.sec=0}
 if(S.lvl==='b2')TOPICS=B2;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const app=document.getElementById('app');
@@ -824,7 +825,15 @@ const lev=(a,b)=>{const m=a.length,n=b.length;if(Math.abs(m-n)>8)return 99;let p
 const kKey=r=>TOPICS[r.ti].id;
 const knownSet=ti=>new Set(S.known[TOPICS[ti].id]||[]);
 function setKnown(r,yes){const id=kKey(r),s=new Set(S.known[id]||[]);yes?s.add(DE(r)):s.delete(DE(r));S.known[id]=[...s];store.set('dl-known',S.known)}
-function countTask(){if(S.stats.day!==today()){S.stats.day=today();S.stats.today=0}S.stats.total++;S.stats.today++;store.set('dl-stats',S.stats)}
+function countTask(){if(S.stats.day!==today()){S.stats.day=today();S.stats.today=0;S.stats.sec=0}S.stats.total++;S.stats.today++;store.set('dl-stats',S.stats)}
+/* Lernzeit: zählt nur, solange eine Aufgabe offen ist (max. 3 Min. pro Aufgabe) und kurz das Lesen der Lösung (max. 30 Sek.); App im Hintergrund zählt nicht */
+const TM={start:null,acc:0,fbStart:null};
+function addSec(ms){if(!(ms>0))return;if(S.stats.day!==today()){S.stats.day=today();S.stats.today=0;S.stats.sec=0}S.stats.sec=(S.stats.sec||0)+ms/1000;const h=store.get('dl-time',{});h[today()]=Math.round(S.stats.sec);store.set('dl-time',h);store.set('dl-stats',S.stats)}
+function taskBegin(){TM.acc=0;TM.fbStart=null;TM.start=document.hidden?null:Date.now()}
+function taskDone(){let ms=TM.acc+(TM.start?Date.now()-TM.start:0);addSec(Math.min(ms,180000));TM.start=null;TM.acc=0;TM.fbStart=document.hidden?null:Date.now()}
+function fbDone(){if(TM.fbStart)addSec(Math.min(Date.now()-TM.fbStart,30000));TM.fbStart=null}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(TM.start){TM.acc+=Date.now()-TM.start;TM.start=null}if(TM.fbStart){addSec(Math.min(Date.now()-TM.fbStart,30000));TM.fbStart=null}}else if(S.view==='ex'&&S.sess){const t=S.sess.tasks[S.sess.n];if(t&&t.ans===null)TM.start=Date.now()}});
+const fmtTime=sec=>{sec=Math.round(sec||0);const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60);return h?`${h} giờ ${m} phút`:m?`${m} phút`:`${sec} giây`};
 
 /* Aufgaben erzeugen */
 function available(k,pool){
@@ -881,17 +890,17 @@ function buildSession(k,pool,n,title){
   }
   return {tasks,n:0,score:0,title};
 }
-function startSession(k,pool,n,title){S.sess=buildSession(k,pool,n,title);S.view='ex';render();window.scrollTo(0,0);autoSpeak()}
+function startSession(k,pool,n,title){S.sess=buildSession(k,pool,n,title);S.view='ex';render();window.scrollTo(0,0);taskBegin();autoSpeak()}
 function autoSpeak(){const s=S.sess;if(!s)return;const t=s.tasks[s.n];if(t&&(t.k==='hear'||t.k==='write'))speak(t.r);if(t&&t.k==='hv'){const prev=s.tasks[s.n-1];if(!prev||prev.k!=='hv'||prev.ti!==t.ti)sayText(TOPICS[t.ti].hoer.x)}}
 
 /* Antworten prüfen */
 const norm=s=>s.toLowerCase().replace(/ä/g,'ae').replace(/ö/g,'oe').replace(/ü/g,'ue').replace(/ß/g,'ss').replace(/[.,!?;:„“"'()…]/g,' ').replace(/\s+/g,' ').trim();
-function finish(t,ok){t.ans=ok?'ok':'bad';if(ok){S.sess.score++;if(t.k==='write'||t.k==='order')setKnown(t.r,true)}countTask();if(t.r&&t.k!=='hear'&&t.k!=='write')speak(t.r);else if(t.r&&!ok)speak(t.r);render()}
+function finish(t,ok){taskDone();t.ans=ok?'ok':'bad';if(ok){S.sess.score++;if(t.k==='write'||t.k==='order')setKnown(t.r,true)}countTask();if(t.r&&t.k!=='hear'&&t.k!=='write')speak(t.r);else if(t.r&&!ok)speak(t.r);render()}
 
 /* Ansichten */
 function home(){
   const lv=`<div class="lvsw"><button data-lvl="a" aria-pressed="${S.lvl!=='b2'}"><b>Cơ bản</b><small>A1 – A2</small></button><button data-lvl="b2" aria-pressed="${S.lvl==='b2'}"><b>Nâng cao</b><small>B2 · Nghe hiểu & Viết</small></button></div>`;
-  app.innerHTML=lv+(S.lvl==='b2'?`<p class="sub" style="margin-top:-6px">Trình độ B2: câu dài, bài nghe, viết lại câu. Giọng đọc lấy từ điện thoại – chọn giọng ở phía trên.</p>`:'')+`<div class="train"><div><b>Luyện tập hôm nay</b><span class="st">20 bài tập trộn từ tất cả chủ đề · Hôm nay: ${S.stats.today} bài · Tổng: ${S.stats.total} bài</span></div><button class="btn" data-act="daily">Bắt đầu</button></div>
+  app.innerHTML=lv+(S.lvl==='b2'?`<p class="sub" style="margin-top:-6px">Trình độ B2: câu dài, bài nghe, viết lại câu. Giọng đọc lấy từ điện thoại – chọn giọng ở phía trên.</p>`:'')+`<div class="train"><div><b>Luyện tập hôm nay</b><span class="st">20 bài tập trộn từ tất cả chủ đề · Hôm nay: ${S.stats.today} bài · Tổng: ${S.stats.total} bài</span><span class="tm">⏱ Hôm nay đã luyện: <b>${fmtTime(S.stats.day===today()?S.stats.sec:0)}</b></span></div><button class="btn" data-act="daily">Bắt đầu</button></div>
   <h2>Chủ đề</h2><p class="sub">${TOPICS.length} chủ đề · ${everyRef().length} từ và câu. Chọn một chủ đề để học và làm bài tập.</p>
   <div class="grid">${TOPICS.map((tp,ti)=>{const k=knownSet(ti).size,n=tp.items.length;
     return `<button class="tile" data-topic="${ti}"><span class="ico"><svg viewBox="0 0 24 24">${ICONS[tp.ic]}</svg></span><span style="flex:1"><b>${esc(tp.de)}</b><small>${esc(tp.vi)} · ${k}/${n} đã thuộc</small><span class="meter"><i style="width:${Math.round(k/n*100)}%"></i></span></span></button>`}).join('')}</div>`;
@@ -1008,15 +1017,15 @@ document.addEventListener('click',e=>{
   if(d.mr!==undefined&&t&&t.ans===null){
     if(t.sel===null)return;
     const L=t.left[t.sel],R=t.right[+d.mr];
-    if(L===R){t.done.push(L.ti+':'+L.i);t.sel=null;t.wrong=null;if(t.done.length===t.set.length){t.ans=t.miss<=1?'ok':'bad';if(t.ans==='ok')s.score++;countTask()}}
+    if(L===R){t.done.push(L.ti+':'+L.i);t.sel=null;t.wrong=null;if(t.done.length===t.set.length){taskDone();t.ans=t.miss<=1?'ok':'bad';if(t.ans==='ok')s.score++;countTask()}}
     else{t.miss++;t.wrong=[t.sel,+d.mr];t.sel=null}
     render();return}
   switch(d.act){
     case 'home':S.view='home';S.topic=null;render();break;
     case 'daily':startSession('mix',everyRef(),20,'Luyện tập hôm nay');break;
-    case 'exit':S.view=S.topic===null?'home':'topic';if(S.view==='topic')S.tab='ex';S.sess=null;render();break;
+    case 'exit':fbDone();TM.start=null;TM.acc=0;S.view=S.topic===null?'home':'topic';if(S.view==='topic')S.tab='ex';S.sess=null;render();break;
     case 'retry':{const s0=S.sess;const pool=s0.title==='Luyện tập hôm nay'?everyRef():allRefs(S.topic);const k=s0.tasks.every(x=>x.k===s0.tasks[0].k)&&s0.title!=='Luyện tập hôm nay'?s0.tasks[0].k:'mix';startSession(k,pool,s0.tasks.length,s0.title);break}
-    case 'next':s.n++;render();window.scrollTo(0,0);autoSpeak();break;
+    case 'next':fbDone();s.n++;render();window.scrollTo(0,0);taskBegin();autoSpeak();break;
     case 'flip':S.flipped=!S.flipped;b.classList.toggle('on',S.flipped);break;
     case 'again':setKnown(S.deck[S.di],false);S.di++;S.flipped=false;render();break;
     case 'know':setKnown(S.deck[S.di],true);S.di++;S.flipped=false;render();break;
