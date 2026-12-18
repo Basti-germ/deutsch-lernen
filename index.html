@@ -869,7 +869,11 @@ function makeTask(k,r,pool){
   if(k==='gap'){
     const w=words(DE(r)),cand=w.map((x,i)=>({i,c:x.replace(/[.,!?:]/g,'')})).filter(x=>x.c.length>=3);
     const g=cand[Math.floor(Math.random()*cand.length)];
-    const others=[...new Set(pool.concat(everyRef()).filter(isSentence).flatMap(x=>words(DE(x)).map(y=>y.replace(/[.,!?:]/g,''))).filter(y=>y.length>=3&&y.toLowerCase()!==g.c.toLowerCase()))];
+    const cl=y=>y.replace(/[.,!?:„“]/g,'').toLowerCase();
+    const sents=pool.concat(everyRef()).filter(isSentence).map(x=>words(DE(x)).map(cl));
+    const prev=g.i>0?cl(w[g.i-1]):null,next=g.i<w.length-1?cl(w[g.i+1]):null;
+    const fits=new Set();sents.forEach(ws=>ws.forEach((y,j)=>{if((prev&&j>0&&ws[j-1]===prev)||(next&&j<ws.length-1&&ws[j+1]===next))fits.add(y)}));
+    const others=[...new Set(pool.concat(everyRef()).filter(isSentence).flatMap(x=>words(DE(x)).map(y=>y.replace(/[.,!?:„“]/g,''))).filter(y=>y.length>=3&&y.toLowerCase()!==g.c.toLowerCase()&&!fits.has(y.toLowerCase())))];
     return {k,r,gi:g.i,word:g.c,opts:shuffle([g.c,...pick(others,3)]),ans:null};
   }
   if(k==='art'){const a=artOf(r);return {k,r,a:a.a,n:a.n,ans:null}}
